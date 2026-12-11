@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coffee Scout</title>
+<meta name="theme-color" content="#1A1008">
+<meta name="claude:search" content="A phone-friendly coffee shop finder. Search an area for cafés, filter by specialty coffee, cozy interiors, beach proximity, opening hours, 24/7 and price, and keep your own notes, drink prices and photos for each shop.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coffee Scout">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --espresso:#1A1008;--terra:#E06020;--linen:#F5EAD8;--gold:#E8A94D;
+  color-scheme:light dark;
+  --bg:light-dark(#F5EAD8,#140c06);
+  --card:light-dark(#fffaf1,#24170d);
+  --ink:light-dark(#1A1008,#F5EAD8);
+  --soft:light-dark(#6b5643,#c9b79e);
+  --line:light-dark(#e6d6bd,#3a2817);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;font-size:16px}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+header{background:var(--espresso);color:var(--linen);padding:calc(18px + env(safe-area-inset-top,0px)) max(16px,4vw,env(safe-area-inset-right,0px)) 22px max(16px,4vw,env(safe-area-inset-left,0px))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto 14px}
+h1{margin:0;font-size:clamp(30px,6vw,44px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
+.logo{display:flex;align-items:center;gap:12px}
+.logo svg{flex:none}
+.icon-btn{background:transparent;border:1.5px solid #ffffff33;color:var(--linen);border-radius:999px;height:44px;padding:0 16px;cursor:pointer}
+form{max-width:1240px;margin:0 auto;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>input{flex:1 1 220px}
+input[type=text],input[type=search],input[type=password],select{height:48px;border-radius:999px;border:0;padding:0 18px;background:var(--linen);color:var(--espresso)}
+select{padding-right:10px}
+.pill{height:48px;border-radius:999px;border:0;padding:0 20px;cursor:pointer;font-weight:600;white-space:nowrap}
+.go{background:var(--terra);color:#fff}
+.ghost{background:#ffffff14;color:var(--linen)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{height:44px;border-radius:999px;border:1.5px solid #ffffff40;background:transparent;color:var(--linen);padding:0 16px;cursor:pointer;font-weight:500}
+.chip[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--espresso)}
+
+main{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw) calc(40px + env(safe-area-inset-bottom,0px));display:grid;gap:18px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}#mapwrap{position:sticky;top:12px}}
+#mapwrap{margin-top:18px}
+#map{height:clamp(240px,40vh,560px);border-radius:24px;overflow:hidden;background:var(--line)}
+.status{color:var(--soft);font-size:14px;margin:18px 0 6px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;font-size:14px;color:var(--soft);margin:8px 0}
+.note button{background:none;border:0;color:var(--terra);font-weight:600;cursor:pointer;padding:0;font-size:14px}
+h2{font-size:15px;font-weight:600;color:var(--soft);margin:18px 4px 8px}
+.list{display:grid;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:16px;display:grid;gap:8px;cursor:pointer}
+.card.on{border-color:var(--terra);box-shadow:0 0 0 2px var(--terra)}
+.card img{width:100%;height:170px;object-fit:cover;border-radius:16px;background:var(--line)}
+.card h3{margin:0;font-size:19px;line-height:1.2}
+.meta{font-size:14px;color:var(--soft);display:flex;gap:10px;flex-wrap:wrap}
+.star{color:var(--terra);font-weight:600}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:600;border-radius:999px;padding:4px 12px;background:var(--espresso);color:var(--linen)}
+.tag.t{background:var(--terra);color:#fff}
+.tag.g{background:var(--gold);color:var(--espresso)}
+.tag.l{background:transparent;border:1px solid var(--line);color:var(--ink)}
+@media(prefers-color-scheme:dark){.tag{background:var(--linen);color:var(--espresso)}}
+blockquote{margin:0;font-size:14px;color:var(--soft);border-left:3px solid var(--gold);padding-left:10px}
+blockquote mark{background:transparent;color:var(--ink);font-weight:600}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.links a{font-size:14px;font-weight:600;text-decoration:none;border-radius:999px;padding:9px 14px;border:1.5px solid var(--line);min-height:40px}
+.links a:first-child{background:var(--terra);border-color:var(--terra);color:#fff}
+.empty{text-align:center;color:var(--soft);padding:30px 10px}
+
+dialog{border:0;border-radius:24px;padding:22px;max-width:min(520px,92vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#1A100899}
+dialog h3{margin:0 0 8px;font-size:22px}
+dialog p{font-size:14px;color:var(--soft);margin:8px 0}
+dialog input{width:100%;border:1.5px solid var(--line)!important}
+dialog .row{margin-top:14px;justify-content:flex-end}
+.leaflet-container{font-family:Lexend,system-ui,sans-serif}
+.hours{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hours select,.hours input{height:44px}
+.hours label{font-size:14px;color:#e9dcc6}
+input[type=time]{border-radius:999px;border:0;padding:0 14px;background:var(--linen);color:var(--espresso)}
+.hrs{font-size:14px;color:var(--soft)}
+.hrs b{color:var(--ink);font-weight:600}
+.mine{background:light-dark(#f3e4c9,#2f1f11);border-radius:16px;padding:10px 12px;display:grid;gap:6px}
+.mine p{margin:0;font-size:15px;white-space:pre-wrap}
+.mine .who{font-size:13px;font-weight:600;color:var(--terra)}
+.gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory}
+.gal img{width:120px;height:120px;flex:none;object-fit:cover;border-radius:14px;scroll-snap-align:start}
+.card .cover{height:190px}
+.links button{font-size:14px;font-weight:600;border-radius:999px;padding:9px 14px;border:1.5px solid var(--line);background:transparent;color:var(--ink);min-height:40px;cursor:pointer}
+.hiddenbar{margin:16px 4px;font-size:14px;color:var(--soft)}
+.hiddenbar button,.restore{background:none;border:0;color:var(--terra);font-weight:600;cursor:pointer;font-size:14px;padding:6px 0}
+dialog label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+dialog input[type=text]{width:100%;border:1.5px solid var(--line)}
+textarea{width:100%;min-height:110px;border-radius:16px;border:1.5px solid var(--line);padding:12px 14px;font:inherit;font-size:16px;background:var(--linen);color:var(--espresso);resize:vertical}
+.stars{display:flex;gap:4px}
+.stars button{width:44px;height:44px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--soft);font-size:20px;cursor:pointer}
+.stars button.on{background:var(--gold);border-color:var(--gold);color:var(--espresso)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs figure{margin:0;position:relative}
+.thumbs img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}
+.thumbs button{position:absolute;top:-6px;right:-6px;width:28px;height:28px;border-radius:999px;border:0;background:var(--espresso);color:var(--linen);cursor:pointer;font-size:15px;line-height:1}
+.addph{display:inline-flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:12px;border:1.5px dashed var(--soft);color:var(--soft);font-size:13px;cursor:pointer;text-align:center}
+.addph input{display:none}
+.drink{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.drink input{height:44px!important;border-radius:999px!important;padding:0 14px!important;background:var(--linen);color:var(--espresso);border:1.5px solid var(--line)!important}
+.drink input[data-dn]{flex:1 1 auto;width:auto}
+.drink input[data-dp]{flex:0 0 92px;width:92px}
+.drink button{flex:none;width:36px;height:36px;border-radius:999px;border:0;background:var(--line);color:var(--ink);cursor:pointer}
+.mine ul{margin:0;padding:0;list-style:none;font-size:14px;display:grid;gap:2px}
+.mine li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed var(--line);padding:2px 0}
+.mine li b{font-weight:600;color:var(--terra)}
+.check{display:flex;align-items:center;gap:10px;font-weight:500!important;min-height:44px}
+.links button.cmp-on{background:var(--espresso);border-color:var(--espresso);color:var(--linen)}
+@media(prefers-color-scheme:dark){.links button.cmp-on{background:var(--linen);border-color:var(--linen);color:var(--espresso)}}
+#cmpBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:1000;display:flex;gap:6px;background:var(--espresso);padding:6px;border-radius:999px;box-shadow:0 8px 24px #1A100855;max-width:calc(100vw - 32px)}
+#cmpBar[hidden]{display:none}
+#cmpBar button{height:44px;border-radius:999px;border:0;padding:0 18px;font-weight:600;cursor:pointer;white-space:nowrap}
+#cmpOpen{background:var(--terra);color:#fff}
+#cmpClear{background:transparent;color:var(--linen)}
+#cmp{max-width:min(980px,96vw);width:100%}
+#cmp .scroll{overflow-x:auto;margin:10px -4px 0;padding:0 4px}
+#cmp table{border-collapse:collapse;width:100%;font-size:14px;min-width:calc(110px + var(--n) * 150px)}
+#cmp th,#cmp td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+#cmp thead th{font-size:16px;line-height:1.2;position:sticky;top:0;background:var(--card)}
+#cmp tbody th{font-weight:500;color:var(--soft);width:110px;position:sticky;left:0;background:var(--card)}
+#cmp td.best{color:var(--terra);font-weight:700}
+#cmp td a{font-weight:600;color:var(--terra)}
+#cmp .x{display:block;margin-top:4px;background:none;border:0;color:var(--soft);font-size:13px;cursor:pointer;padding:4px 0}
+#cmp ul{margin:0;padding:0;list-style:none}
+#profile{padding:0;max-width:min(720px,100vw);width:100%;max-height:100dvh;overflow:auto}
+@media(max-width:720px){#profile{margin:0;height:100dvh;max-height:100dvh;border-radius:0}}
+#profile .hero{position:relative;background:var(--espresso);color:var(--linen);padding:calc(16px + env(safe-area-inset-top,0px)) 20px 20px}
+#profile .hero img{display:block;width:calc(100% + 40px);margin:-16px -20px 16px;height:clamp(200px,42vh,340px);object-fit:cover}
+#profile .back{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:var(--espresso)}
+#profile .back button{height:44px;border-radius:999px;border:0;padding:0 16px;font-weight:600;cursor:pointer;background:#ffffff1f;color:var(--linen)}
+#profile h2{font-size:clamp(28px,7vw,40px);line-height:1.05;color:var(--linen);margin:0 0 8px;font-weight:700}
+#profile .hero .meta{color:#e9dcc6}
+#profile .hero .star{color:var(--gold)}
+#profile .sec{padding:18px 20px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+#profile .sec h4{margin:0;font-size:15px;color:var(--soft);font-weight:600}
+#profile .acts{display:flex;gap:8px;flex-wrap:wrap}
+#profile .acts a,#profile .acts button{font-size:15px;font-weight:600;text-decoration:none;border-radius:999px;padding:0 16px;height:44px;display:inline-flex;align-items:center;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+#profile .acts a:first-child{background:var(--terra);border-color:var(--terra);color:#fff}
+#profile .acts .cmp-on{background:var(--espresso);border-color:var(--espresso);color:var(--linen)}
+#profile .week{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:15px;margin:0}
+#profile .week dt{color:var(--soft)}
+#profile .week dd{margin:0}
+#profile .week .today{font-weight:700;color:var(--terra)}
+#profile .rev{display:grid;gap:4px;padding:10px 0;border-top:1px dashed var(--line);font-size:15px}
+#profile .rev:first-of-type{border-top:0}
+#profile .rev small{color:var(--soft);font-size:13px}
+#profile .pgal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory}
+#profile .pgal img{height:180px;width:auto;max-width:80vw;border-radius:14px;flex:none;scroll-snap-align:start;object-fit:cover}
+#profile .pmap{height:180px;border-radius:16px;overflow:hidden}
+.check input{width:22px;height:22px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="logo">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="9" width="36" height="12" rx="6" fill="#E06020" transform="rotate(-6 20 15)"/><rect x="4" y="20" width="34" height="12" rx="6" fill="#E8A94D" transform="rotate(4 20 26)"/></svg>
+      <h1>Coffee Scout</h1>
+    </div>
+    <button class="icon-btn" id="openSettings" type="button">Settings</button>
+  </div>
+  <form id="f" autocomplete="off">
+    <div class="row">
+      <input type="search" id="where" placeholder="Area, city or beach" aria-label="Where">
+      <button class="pill ghost" id="near" type="button">Near me</button>
+    </div>
+    <div class="row">
+      <input type="search" id="menu" placeholder="Craving something? oat flat white, matcha, V60" aria-label="Menu item">
+      <select id="radius" aria-label="Distance">
+        <option value="1500">1.5 km</option>
+        <option value="3000" selected>3 km</option>
+        <option value="6000">6 km</option>
+        <option value="12000">12 km</option>
+        <option value="cebu">All of Cebu</option>
+      </select>
+      <button class="pill go" type="submit">Search</button>
+    </div>
+    <div class="chips" role="group" aria-label="Filters">
+      <button type="button" class="chip" id="fSpecialty" aria-pressed="false">Specialty coffee</button>
+      <button type="button" class="chip" id="fCozy" aria-pressed="false">Cozy interior</button>
+      <button type="button" class="chip" id="fBeach" aria-pressed="false">Near the beach, with a view</button>
+      <button type="button" class="chip" id="fPark" aria-pressed="false">Parking</button>
+      <button type="button" class="chip" id="fMine" aria-pressed="false">My notes</button>
+    </div>
+    <div class="hours">
+      <select id="hoursMode" aria-label="Opening hours">
+        <option value="any">Any hours</option>
+        <option value="now">Open now</option>
+        <option value="at">Open at a time…</option>
+        <option value="247">Open 24/7</option>
+        <option value="not247">Not 24/7</option>
+      </select>
+      <select id="hoursDay" aria-label="Day" hidden>
+        <option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
+      </select>
+      <input type="time" id="hoursTime" value="07:00" aria-label="Time" hidden>
+      <select id="price" aria-label="Price">
+        <option value="any">Any price</option>
+        <option value="1">$ only</option>
+        <option value="2">$$ or less</option>
+        <option value="3">$$$ or less</option>
+      </select>
+    </div>
+  </form>
+</header>
+
+<main>
+  <div>
+    <div class="status" id="status">Search an area to start.</div>
+    <div id="notes"></div>
+    <div id="results"></div>
+  </div>
+  <div id="mapwrap"><div id="map"></div></div>
+</main>
+
+<dialog id="settings">
+  <h3>Google reviews (optional)</h3>
+  <p>Without a key, Coffee Scout uses free OpenStreetMap data. It finds cafés and beaches, but it can't tell if a place is cozy or what's on the menu.</p>
+  <p>Add a Google Maps Platform API key with <b>Places API (New)</b> enabled to get ratings, photos and review text. Cozy and menu matches come from what reviewers wrote. The key stays in this browser only.</p>
+  <input type="password" id="key" placeholder="Paste Google API key" aria-label="Google API key">
+  <div class="row">
+    <button class="pill ghost" id="clearKey" type="button" style="color:var(--ink);background:var(--line)">Remove key</button>
+    <button class="pill go" id="saveKey" type="button">Save</button>
+  </div>
+</dialog>
+
+<dialog id="editor">
+  <h3 id="edTitle">Edit</h3>
+  <label for="edName">Name shown on the card</label>
+  <input type="text" id="edName">
+  <label for="edPark">Parking</label>
+  <select id="edPark" style="width:100%;border:1.5px solid var(--line)">
+    <option value="">Not sure</option>
+    <option value="free">Yes, free parking</option>
+    <option value="paid">Yes, paid parking</option>
+    <option value="street">Street parking only</option>
+    <option value="limited">Hard to find parking</option>
+    <option value="none">No parking</option>
+  </select>
+  <label for="edIg">Instagram account</label>
+  <input type="text" id="edIg" placeholder="@shopname or instagram.com link" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <label>My rating</label>
+  <div class="stars" id="edStars"></div>
+  <label for="edNote">My notes or review</label>
+  <textarea id="edNote" placeholder="What did you order? How was the vibe, the seating, the view?"></textarea>
+  <label>Drinks I tried and what I paid</label>
+  <div id="edDrinks"></div>
+  <button type="button" class="restore" id="edAddDrink">+ Add a drink</button>
+  <label>My photos</label>
+  <div class="thumbs" id="edPhotos"></div>
+  <label class="check"><input type="checkbox" id="edCover"> Use my first photo as the card picture</label>
+  <label class="check"><input type="checkbox" id="edHide"> Hide this shop from results</label>
+  <div class="row">
+    <button class="pill ghost" id="edCancel" type="button" style="color:var(--ink);background:var(--line)">Cancel</button>
+    <button class="pill go" id="edSave" type="button">Save</button>
+  </div>
+</dialog>
+
+<dialog id="profile" aria-label="Shop profile"><div id="profileBody"></div></dialog>
+
+<div id="cmpBar" hidden>
+  <button type="button" id="cmpOpen">Compare</button>
+  <button type="button" id="cmpClear">Clear</button>
+</div>
+
+<dialog id="cmp">
+  <h3>Compare</h3>
+  <p>Best value in each row is in orange.</p>
+  <div class="scroll" id="cmpBody"></div>
+  <div class="row"><button class="pill go" id="cmpClose" type="button">Done</button></div>
+</dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/i18next@23.16.8/dist/umd/i18next.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/opening_hours@3.9.0/build/opening_hours.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cs.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cs.' + k, JSON.stringify(v)); } catch {} }
+};
+
+// my notes, rating, photos, edits: IndexedDB (photos are too big for localStorage)
+const mineDB = {
+  db: null,
+  open() {
+    return new Promise(res => {
+      try {
+        const r = indexedDB.open('coffee-scout', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('mine', {keyPath: 'key'});
+        r.onsuccess = () => { this.db = r.result; res(); };
+        r.onerror = () => res();
+      } catch { res(); }
+    });
+  },
+  all() {
+    return new Promise(res => {
+      if (!this.db) return res([]);
+      const q = this.db.transaction('mine').objectStore('mine').getAll();
+      q.onsuccess = () => res(q.result || []); q.onerror = () => res([]);
+    });
+  },
+  put(rec) {
+    return new Promise((res, rej) => {
+      if (!this.db) return rej(new Error('Saving isn’t available in this browser'));
+      const t = this.db.transaction('mine', 'readwrite');
+      t.objectStore('mine').put(rec); t.oncomplete = res; t.onerror = () => rej(t.error);
+    });
+  },
+  del(key) {
+    return new Promise(res => {
+      if (!this.db) return res();
+      const t = this.db.transaction('mine', 'readwrite');
+      t.objectStore('mine').delete(key); t.oncomplete = res; t.onerror = res;
+    });
+  }
+};
+const placeKey = p => p.name.toLowerCase().replace(/[^a-z0-9]+/g, '') + '@' + p.lat.toFixed(3) + ',' + p.lon.toFixed(3);
+const igUrl = v => { v = (v || '').trim(); if (!v) return ''; const h = v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').split(/[/?#]/)[0]; return /^[A-Za-z0-9._]{1,30}$/.test(h) ? 'https://www.instagram.com/' + h + '/' : ''; };
+const hasMine = m => m && (m.park || m.ig || m.note || m.rating || m.photos?.length || m.drinks?.length || m.hidden || m.name);
+
+// shrink a photo before saving it
+function shrink(file, max = 1280) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Couldn’t read that photo')); };
+    img.src = url;
+  });
+}
+
+// opening hours
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const ohCache = new Map();
+function osmHours(raw) {
+  if (!raw || typeof opening_hours === 'undefined') return null;
+  if (!ohCache.has(raw)) { try { ohCache.set(raw, new opening_hours(raw, null, {mode: 0})); } catch { ohCache.set(raw, null); } }
+  return ohCache.get(raw);
+}
+function is247(p) {
+  if (p.periods) return p.periods.length === 1 && !p.periods[0].close;
+  if (p.ohRaw) return /^\s*24\/7\s*$/.test(p.ohRaw);
+  return null;
+}
+function openAt(p, date) {
+  if (is247(p)) return true;
+  if (p.periods?.length) {
+    const W = 10080, m = date.getDay() * 1440 + date.getHours() * 60 + date.getMinutes();
+    return p.periods.some(({open: o, close: c}) => {
+      const a = o.day * 1440 + (o.hour || 0) * 60 + (o.minute || 0);
+      let b = c ? c.day * 1440 + (c.hour || 0) * 60 + (c.minute || 0) : a + W;
+      if (b <= a) b += W;
+      return (m >= a && m < b) || (m + W >= a && m + W < b);
+    });
+  }
+  const oh = osmHours(p.ohRaw);
+  if (oh) { try { return oh.getState(date); } catch { return null; } }
+  if (p.openNow != null && Math.abs(date - Date.now()) < 60000) return p.openNow;
+  return null;
+}
+function hoursTarget() {
+  const mode = state.hours.mode;
+  if (mode === 'now') return new Date();
+  if (mode !== 'at') return null;
+  const d = new Date(), [h, mi] = (state.hours.time || '07:00').split(':').map(Number);
+  d.setDate(d.getDate() + ((+state.hours.day - d.getDay() + 7) % 7));
+  d.setHours(h, mi, 0, 0);
+  return d;
+}
+function todayHours(p) {
+  if (p.weekText?.length) return p.weekText[(new Date().getDay() + 6) % 7].replace(/^[^:]+:\s*/, '');
+  return p.ohRaw || '';
+}
+
+const WORDS = {
+  specialty: ['specialty','speciality','single origin','single-origin','pour over','pour-over','v60','chemex','aeropress','light roast','roaster','roastery','roasts their own','third wave','filter coffee','batch brew','siphon','cupping','natural process','washed','espresso blend','barista'],
+  cozy: ['cozy','cosy','comfy','comfortable','homey','homely','warm atmosphere','charming','plants','wooden','quiet','relaxing','ambience','ambiance','aesthetic','vibe','couch','sofa','armchair','calm','intimate','inviting'],
+  view: ['view','ocean','sea','beach','sunset','sunrise','waterfront','oceanfront','seaside','by the water','overlooking','sand','waves','harbor','harbour','bay']
+};
+const CHAINS = /starbucks|dunkin|costa coffee|tim hortons|peet'?s|mcdonald|caribou|dutch bros|coffee bean & tea leaf|gloria jean|second cup|nero/i;
+const SPECIALTY_NAME = /roast|specialt|espresso bar|brew bar|coffee lab|third wave|single origin|micro ?roast|coffee co\b|coffee roasters/i;
+
+const state = {
+  center: store.get('center', null),
+  where: store.get('where', ''),
+  menu: store.get('menu', ''),
+  radius: store.get('radius', '6000'),
+  f: store.get('filters', {specialty:false, cozy:false, beach:false}),
+  key: store.get('key', ''),
+  price: store.get('price', 'any'),
+  hours: store.get('hours', {mode: 'any', day: String(new Date().getDay()), time: '07:00'}),
+  mine: new Map(), showHidden: false, shown: 40, compare: [], cmpPlaces: new Map(),
+  results: [], selected: null
+};
+
+// --- map
+const map = L.map('map', {zoomControl: true, attributionControl: true}).setView([10.3157,123.8854], 13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+let centerMark = null;
+
+// --- helpers
+const rad = d => d * Math.PI / 180;
+function dist(a, b) {
+  const R = 6371000, dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
+function status(t) { $('status').textContent = t; }
+
+async function geocode(q) {
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
+  if (!r.ok) throw new Error('Location search failed');
+  const j = await r.json();
+  if (!j.length) throw new Error('Couldn’t find “' + q + '”');
+  return {lat: +j[0].lat, lon: +j[0].lon, label: j[0].display_name.split(',').slice(0, 2).join(',')};
+}
+
+// several public servers: if one is busy, down or refuses us, try the next
+const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+let overpassFirst = 0;
+async function overpass(q) {
+  let err = new Error('Map data servers are busy. Try again in a minute.');
+  for (let i = 0; i < OVERPASS.length; i++) {
+    const n = (overpassFirst + i) % OVERPASS.length;
+    try {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 50000);
+      const r = await fetch(OVERPASS[n], {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal}).finally(() => clearTimeout(timer));
+      if (!r.ok) continue;
+      const j = JSON.parse(await r.text());
+      if (!Array.isArray(j.elements) || j.error || /runtime error/i.test(j.remark || '')) continue;
+      overpassFirst = n;
+      return j.elements;
+    } catch (e) { /* not JSON or network error: next server */ }
+  }
+  throw err;
+}
+
+// beaches near the search area: list of point arrays
+const beachQ = (c, radius) => `nwr["natural"="beach"](around:${radius + 1500},${c.lat},${c.lon});out geom;`;
+async function getBeaches(c, radius) {
+  return beachPts(await overpass(`[out:json][timeout:20];${beachQ(c, radius)}`));
+}
+function beachPts(els) {
+  const pts = [];
+  for (const e of els) {
+    if (e.lat) pts.push({lat: e.lat, lon: e.lon});
+    (e.geometry || []).forEach(p => pts.push({lat: p.lat, lon: p.lon}));
+    (e.members || []).forEach(m => (m.geometry || []).forEach(p => pts.push({lat: p.lat, lon: p.lon})));
+  }
+  return pts;
+}
+function nearestBeach(p, pts) {
+  let best = Infinity;
+  for (const b of pts) { const d = dist(p, b); if (d < best) best = d; }
+  return best;
+}
+
+// find which keywords from a list appear in text
+function hits(text, words) { const t = text.toLowerCase(); return words.filter(w => t.includes(w)); }
+function snippet(text, terms) {
+  if (!text || !terms.length) return '';
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  const s = sentences.find(x => terms.some(t => x.toLowerCase().includes(t)));
+  if (!s) return '';
+  let out = esc(s.length > 200 ? s.slice(0, 197) + '…' : s);
+  for (const t of terms) out = out.replace(new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
+  return out;
+}
+
+// --- prices (Google gives a level and a typical spend per person, not item prices)
+const PRICE = {PRICE_LEVEL_FREE: 0, PRICE_LEVEL_INEXPENSIVE: 1, PRICE_LEVEL_MODERATE: 2, PRICE_LEVEL_EXPENSIVE: 3, PRICE_LEVEL_VERY_EXPENSIVE: 4};
+function priceRange(r) {
+  if (!r?.startPrice) return '';
+  const cur = r.startPrice.currencyCode || 'USD';
+  const fmt = v => { try { return new Intl.NumberFormat(undefined, {style: 'currency', currency: cur, maximumFractionDigits: 0}).format(+v.units || 0); } catch { return (v.units || 0) + ' ' + cur; } };
+  return fmt(r.startPrice) + (r.endPrice ? '–' + fmt(r.endPrice) : '+') + ' per person';
+}
+
+// --- Cebu: bundled OpenStreetMap data, so the island works fast without the busy live servers
+const CEBU = {lat: [9.40, 11.35], lon: [123.25, 124.60], center: {lat: 10.33, lon: 123.90}};
+const inCebu = c => c && c.lat > CEBU.lat[0] && c.lat < CEBU.lat[1] && c.lon > CEBU.lon[0] && c.lon < CEBU.lon[1];
+let cebuData = null;
+async function loadCebu() {
+  if (!cebuData) {
+    const r = await fetch('cebu.json');
+    if (!r.ok) throw new Error('Couldn’t load the Cebu list');
+    const j = await r.json();
+    cebuData = {shops: j.shops, beaches: j.beaches.map(([lat, lon]) => ({lat, lon})), lots: (j.parking || []).map(([lat, lon, fee]) => ({lat, lon, fee})), updated: j.updated};
+  }
+  return cebuData;
+}
+async function fromCebu(c, radius) {
+  const d = await loadCebu();
+  const list = d.shops.map(p => ({...p, beachPre: p.beach})).filter(p => !isFinite(radius) || dist(c, p) <= radius);
+  return {list, beaches: d.beaches, lots: d.lots};
+}
+
+// --- sources
+// one request for cafés and beaches together, to go easy on the free servers
+async function fromOSM(c, radius) {
+  const all = await overpass(`[out:json][timeout:20];(nwr["amenity"="cafe"](around:${radius},${c.lat},${c.lon});nwr["shop"="coffee"](around:${radius},${c.lat},${c.lon}););out center tags;${beachQ(c, radius)}nwr["amenity"="parking"](around:${radius + 300},${c.lat},${c.lon});out center tags;`);
+  const beaches = beachPts(all.filter(e => e.tags?.natural === 'beach'));
+  const lots = all.filter(e => e.tags?.amenity === 'parking' && !/^(private|no)$/.test(e.tags.access || '')).map(e => ({lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, fee: e.tags.fee === 'yes' ? 'paid' : e.tags.fee === 'no' ? 'free' : ''})).filter(l => l.lat != null);
+  const els = all.filter(e => e.tags && e.tags.name && (e.tags.amenity === 'cafe' || e.tags.shop === 'coffee'));
+  return {beaches, lots, list: els.map(e => {
+    const t = e.tags, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    const blob = [t.name, t.cuisine, t.description, t['coffee'], t.brand].filter(Boolean).join(' ');
+    const ig = t['contact:instagram'] || t.instagram || '';
+    const specialty = !CHAINS.test(t.name) && !t.brand && (t.shop === 'coffee' || SPECIALTY_NAME.test(t.name) || /specialt|roast/i.test(blob));
+    return {
+      id: 'osm' + e.id, name: t.name, lat, lon,
+      address: [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' '),
+      website: t.website || t['contact:website'] || '',
+      instagram: ig ? (ig.startsWith('http') ? ig : 'https://www.instagram.com/' + ig.replace(/^@/, '')) : '',
+      text: blob, chain: CHAINS.test(t.name) || !!t.brand, ohRaw: t.opening_hours || '',
+      specialtyGuess: specialty, src: 'osm'
+    };
+  })};
+}
+
+async function fromGoogle(c, radius, f, menu) {
+  const q = [menu, f.specialty ? 'specialty coffee' : 'coffee shop', f.cozy ? 'cozy' : '', f.beach ? 'ocean view near beach' : ''].filter(Boolean).join(' ');
+  const area = isFinite(radius)
+    ? {locationBias: {circle: {center: {latitude: c.lat, longitude: c.lon}, radius: Math.min(radius, 50000)}}}
+    : {locationRestriction: {rectangle: {low: {latitude: CEBU.lat[0], longitude: CEBU.lon[0]}, high: {latitude: CEBU.lat[1], longitude: CEBU.lon[1]}}}};
+  const places = [];
+  let pageToken = '';
+  for (let page = 0; page < 3; page++) {
+  const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': state.key,
+      'X-Goog-FieldMask': 'nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.websiteUri,places.googleMapsUri,places.reviews,places.editorialSummary,places.photos,places.currentOpeningHours.openNow,places.regularOpeningHours,places.priceRange,places.parkingOptions,places.types'
+    },
+    body: JSON.stringify({textQuery: q, pageSize: 20, ...area, ...(pageToken ? {pageToken} : {})})
+  });
+  if (!r.ok) {
+    let msg = 'Google search failed (' + r.status + ')';
+    try { msg = (await r.json()).error.message || msg; } catch {}
+    throw new Error(msg);
+  }
+  const j = await r.json();
+  places.push(...(j.places || []));
+  pageToken = j.nextPageToken;
+  if (!pageToken) break;
+  }
+  return places.map(p => {
+    const reviews = (p.reviews || []).map(v => v.text?.text || v.originalText?.text || '').filter(Boolean);
+    const summary = p.editorialSummary?.text || '';
+    const photo = p.photos?.[0]?.name;
+    const reviewList = (p.reviews || []).map(v => ({author: v.authorAttribution?.displayName || 'Google reviewer', rating: v.rating, when: v.relativePublishTimeDescription || '', text: v.text?.text || v.originalText?.text || ''})).filter(v => v.text);
+    const photoList = (p.photos || []).slice(0, 8).map(ph => `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=900&key=${encodeURIComponent(state.key)}`);
+    const web = p.websiteUri || '';
+    return {
+      id: p.id, name: p.displayName?.text || 'Unnamed', lat: p.location.latitude, lon: p.location.longitude,
+      address: p.formattedAddress || '', rating: p.rating, count: p.userRatingCount, openNow: p.currentOpeningHours?.openNow,
+      priceLevel: PRICE[p.priceLevel] || 0, priceText: priceRange(p.priceRange),
+      periods: p.regularOpeningHours?.periods || null, weekText: p.regularOpeningHours?.weekdayDescriptions || null,
+      website: web.includes('instagram.com') ? '' : web,
+      instagram: web.includes('instagram.com') ? web : '',
+      maps: p.googleMapsUri,
+      photo: photo ? `https://places.googleapis.com/v1/${photo}/media?maxWidthPx=640&key=${encodeURIComponent(state.key)}` : '',
+      reviewList, photoList, summary, parkingOptions: p.parkingOptions || null,
+      text: [summary, ...reviews].join(' \n '), chain: CHAINS.test(p.displayName?.text || ''), src: 'google'
+    };
+  });
+}
+
+// --- scoring
+function analyse(list, c, beaches, f, menu) {
+  const menuTerms = menu.toLowerCase().split(/,|\band\b/).map(s => s.trim()).filter(Boolean);
+  for (const p of list) {
+    p.d = dist(c, p);
+    p.beach = p.beachPre != null ? p.beachPre : beaches.length ? nearestBeach(p, beaches) : Infinity;
+    p.spec = hits(p.text, WORDS.specialty);
+    p.cozy = hits(p.text, WORDS.cozy);
+    p.view = hits(p.text, WORDS.view);
+    p.menuHit = menuTerms.filter(t => p.text.toLowerCase().includes(t) || p.name.toLowerCase().includes(t));
+    p.isSpecialty = !p.chain && (p.specialtyGuess || p.spec.length > 0);
+    p.isCozy = p.cozy.length > 0;
+    if (p.parkNear == null && state.lots?.length) {
+      let best = Infinity, fee = '';
+      for (const l of state.lots) { const d = dist(p, l); if (d < best) { best = d; fee = l.fee; } }
+      p.parkNear = Math.round(best); p.parkFee = fee;
+    }
+    p.park = parkingInfo(p);
+    p.isBeach = p.beach <= 500 || (p.src === 'google' && p.view.length > 0 && p.beach <= 1500);
+    const checks = [];
+    if (f.specialty) checks.push(p.isSpecialty);
+    if (f.cozy && p.src === 'google') checks.push(p.isCozy);
+    if (f.beach) checks.push(p.isBeach);
+    if (f.park) checks.push(p.park.status === 'yes');
+    if (menuTerms.length && p.src === 'google') checks.push(p.menuHit.length > 0);
+    p.key = placeKey(p);
+    p.all247 = is247(p);
+    const when = hoursTarget();
+    p.openThen = when ? openAt(p, when) : null;
+    const hm = state.hours.mode;
+    if (hm === 'now' || hm === 'at') checks.push(p.openThen === true);
+    if (hm === '247') checks.push(p.all247 === true);
+    if (hm === 'not247') checks.push(p.all247 === false);
+    if (state.price !== 'any') checks.push(p.priceLevel > 0 && p.priceLevel <= +state.price);
+    if (f.mine) checks.push(!!hasMine(state.mine.get(p.key)));
+    p.match = checks.every(Boolean);
+    p.score = (p.rating || 3.8) * 10 + Math.min(p.count || 0, 500) / 50 + (p.spec.length + p.cozy.length + p.view.length + p.menuHit.length * 3) * 2 - p.d / 500 - (p.chain ? 15 : 0);
+    const terms = [...p.menuHit, ...(f.cozy ? p.cozy : []), ...(f.specialty ? p.spec : []), ...(f.beach ? p.view : [])];
+    p.quote = p.src === 'google' ? snippet(p.text, terms) : '';
+  }
+  return list.sort((a, b) => b.score - a.score);
+}
+
+// --- rendering
+// --- parking: my notes first, then Google, then a mapped lot nearby, then what reviewers wrote
+const PARK_MINE = {free: ['yes', 'Free parking', 'From my notes'], paid: ['yes', 'Paid parking', 'From my notes'], street: ['yes', 'Street parking', 'From my notes'], limited: ['limited', 'Hard to park', 'From my notes'], none: ['no', 'No parking', 'From my notes']};
+const PARK_G = {freeParkingLot: 'Free parking lot', paidParkingLot: 'Paid parking lot', freeStreetParking: 'Free street parking', paidStreetParking: 'Paid street parking', valetParking: 'Valet parking', freeGarageParking: 'Free garage', paidGarageParking: 'Paid garage'};
+const PARK_BAD = /no parking|limited parking|hard to (find )?park|difficult to park|parking is (a )?(problem|difficult|limited|tight|scarce)|parking (can be|is) (tricky|a challenge)|no (car )?park\b/i;
+function parkingInfo(p) {
+  const m = state.mine?.get(p.key || placeKey(p))?.park;
+  if (m && PARK_MINE[m]) { const [status, label, src] = PARK_MINE[m]; return {status, label, details: [src]}; }
+  const details = [];
+  let status = 'unknown', label = '';
+  const g = p.parkingOptions;
+  if (g) {
+    const yes = Object.keys(PARK_G).filter(k => g[k] === true);
+    if (yes.length) { status = 'yes'; label = PARK_G[yes[0]]; details.push('Google: ' + yes.map(k => PARK_G[k].toLowerCase()).join(', ')); }
+    else if (Object.keys(PARK_G).some(k => g[k] === false)) { status = 'no'; label = 'No parking listed'; details.push('Google lists no parking options'); }
+  }
+  if (p.parkNear != null && p.parkNear <= 150) {
+    if (status === 'unknown') { status = 'yes'; label = `Parking ${fmtDist(p.parkNear)} away`; }
+    details.push(`Mapped ${p.parkFee ? p.parkFee + ' ' : ''}parking lot ${fmtDist(p.parkNear)} away (OpenStreetMap)`);
+  } else if (p.parkNear != null && p.parkNear < 1e6) details.push(`Nearest mapped parking lot: ${fmtDist(p.parkNear)}`);
+  const said = p.text ? (p.text.split(/(?<=[.!?])\s+/).find(x => /parking|car park|valet/i.test(x)) || '') : '';
+  if (said) {
+    if (PARK_BAD.test(said) && status !== 'yes') { status = 'limited'; label = 'Parking may be hard'; }
+    else if (status === 'unknown') { status = 'yes'; label = 'Parking mentioned'; }
+    details.push('Reviewer: “' + (said.length > 160 ? said.slice(0, 157) + '…' : said) + '”');
+  }
+  if (status === 'unknown') label = 'Parking unknown';
+  return {status, label, details};
+}
+
+function card(p) {
+  const tags = [];
+  if (p.isSpecialty) tags.push(`<span class="tag t">${p.src === 'osm' && !p.spec.length ? 'Likely specialty' : 'Specialty'}</span>`);
+  if (p.isCozy) tags.push('<span class="tag g">Cozy</span>');
+  if (p.beach < 1500) tags.push(`<span class="tag">Beach ${fmtDist(p.beach)}</span>`);
+  if (p.view.length && p.src === 'google') tags.push('<span class="tag l">View mentioned</span>');
+  for (const m of p.menuHit) tags.push(`<span class="tag l">Has “${esc(m)}”</span>`);
+  if (p.chain) tags.push('<span class="tag l">Chain</span>');
+  if (p.all247) tags.push('<span class="tag g">Open 24/7</span>');
+  if (p.park?.status === 'yes') tags.push(`<span class="tag l">${esc(p.park.label)}</span>`);
+  if (p.park?.status === 'limited' || p.park?.status === 'no') tags.push(`<span class="tag l">${esc(p.park.label)}</span>`);
+  const m = state.mine.get(p.key) || {};
+  const cover = m.cover && m.photos?.length ? m.photos[0] : p.photo;
+  const today = todayHours(p);
+  const when = hoursTarget();
+  let hrs = '';
+  if (when && p.openThen != null) hrs = `<b>${p.openThen ? 'Open' : 'Closed'}</b> ${state.hours.mode === 'now' ? 'now' : 'on ' + DAYS[when.getDay()] + ' at ' + state.hours.time}`;
+  else if (when) hrs = '<b>Hours unknown</b>';
+  if (today && !p.all247) hrs += (hrs ? ' · ' : '') + (p.weekText ? 'Today ' : 'Hours ') + esc(today);
+  const meta = [];
+  if (p.rating) meta.push(`<span class="star">★ ${p.rating.toFixed(1)}</span><span>${(p.count || 0).toLocaleString()} reviews</span>`);
+  if (p.priceLevel) meta.push(`<span>${'$'.repeat(p.priceLevel)}${p.priceText ? ' · ' + esc(p.priceText) : ''}</span>`);
+  meta.push(`<span>${fmtDist(p.d)} away</span>`);
+  const dir = p.maps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}&query_place_id=&center=${p.lat},${p.lon}`;
+  const igSearch = 'https://www.google.com/search?q=' + encodeURIComponent(p.name + ' ' + (p.address || state.where) + ' instagram');
+  return `<article class="card${state.selected === p.id ? ' on' : ''}" data-id="${esc(p.id)}">
+    ${cover ? `<img class="cover" src="${esc(cover)}" alt="" loading="lazy">` : ''}
+    <h3>${esc(m.name || p.name)}</h3>
+    <div class="meta">${meta.join('')}</div>
+    ${p.address ? `<div class="meta">${esc(p.address)}</div>` : ''}
+    ${hrs ? `<div class="hrs">${hrs}</div>` : ''}
+    ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
+    ${p.quote ? `<blockquote>“${p.quote}”</blockquote>` : ''}
+    ${m.note || m.rating || m.photos?.length || m.drinks?.length ? `<div class="mine">
+      <div class="who">My take${m.rating ? ' · ' + '★'.repeat(m.rating) + '☆'.repeat(5 - m.rating) : ''}</div>
+      ${m.note ? `<p>${esc(m.note)}</p>` : ''}
+      ${m.drinks?.length ? `<ul>${m.drinks.map(d => `<li><span>${esc(d.name || 'Drink')}</span><b>${esc(d.price)}</b></li>`).join('')}</ul>` : ''}
+      ${m.photos?.length ? `<div class="gal">${m.photos.map(src => `<img src="${esc(src)}" alt="My photo" loading="lazy">`).join('')}</div>` : ''}
+    </div>` : ''}
+    <div class="links">
+      <button type="button" data-cmp="${esc(p.key)}" class="${state.compare.includes(p.key) ? 'cmp-on' : ''}" aria-pressed="${state.compare.includes(p.key)}">${state.compare.includes(p.key) ? 'Comparing' : 'Compare'}</button>
+      <button type="button" data-edit="${esc(p.key)}">${hasMine(m) && !m.hidden ? 'Edit my notes' : 'Add notes & photos'}</button>
+      ${m.hidden ? `<button type="button" data-unhide="${esc(p.key)}">Unhide</button>` : ''}
+      <a href="${esc(dir)}" target="_blank" rel="noopener">Directions</a>
+      ${p.website ? `<a href="${esc(p.website)}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${p.facebook ? `<a href="${esc(p.facebook)}" target="_blank" rel="noopener">Facebook</a>` : ''}
+      <a href="${esc(igUrl(m.ig) || p.instagram || igSearch)}" target="_blank" rel="noopener">${igUrl(m.ig) || p.instagram ? 'Instagram' : 'Find on Instagram'}</a>
+    </div>
+  </article>`;
+}
+
+// saved shops that aren't in the current search, shown under "My notes"
+function savedElsewhere() {
+  const here = new Set(state.results.map(p => p.key));
+  const c = state.center || {lat: 0, lon: 0};
+  return [...state.mine.values()].filter(m => m.snap && !here.has(m.key) && !m.hidden && hasMine(m)).map(m => {
+    const p = {...m.snap, id: 'saved-' + m.key, key: m.key, text: '', spec: [], cozy: [], view: [], menuHit: [], beach: Infinity, match: true, saved: true};
+    p.d = dist(c, p); p.all247 = is247(p); const w = hoursTarget(); p.openThen = w ? openAt(p, w) : null;
+    return p;
+  });
+}
+
+function render() {
+  const f = state.f;
+  const isHidden = p => !!state.mine.get(p.key)?.hidden;
+  const hiddenList = state.results.filter(isHidden);
+  const list = state.results.filter(p => !isHidden(p));
+  const active = f.specialty || f.cozy || f.beach || f.park || f.mine || state.price !== 'any' || state.hours.mode !== 'any' || (state.menu && list[0]?.src === 'google');
+  const good = active ? list.filter(p => p.match) : list;
+  const rest = active ? list.filter(p => !p.match) : [];
+  const away = f.mine ? savedElsewhere() : [];
+  let html = '';
+  if (!list.length && !away.length) html = '<div class="empty">No coffee shops found here. Try a bigger distance or another area.</div>';
+  else {
+    if (active) html += `<h2>${good.length ? good.length + ' match your filters' : 'Nothing here matches every filter'}</h2>`;
+    html += `<div class="list">${good.slice(0, state.shown).map(card).join('')}</div>`;
+    if (good.length > state.shown) html += `<div class="hiddenbar">Showing ${state.shown} of ${good.length} · <button type="button" id="more">Show more</button></div>`;
+    if (away.length) html += `<h2>My notes in other areas</h2><div class="list">${away.map(card).join('')}</div>`;
+    if (rest.length) html += `<h2>Also nearby</h2><div class="list">${rest.slice(0, 30).map(card).join('')}</div>`;
+  }
+  if (hiddenList.length) {
+    html += `<div class="hiddenbar">${hiddenList.length} hidden ${hiddenList.length === 1 ? 'shop' : 'shops'} · <button type="button" id="toggleHidden">${state.showHidden ? 'Hide them again' : 'Show'}</button></div>`;
+    if (state.showHidden) html += `<div class="list">${hiddenList.map(card).join('')}</div>`;
+  }
+  $('results').innerHTML = html;
+
+  layer.clearLayers();
+  for (const p of [...good, ...away, ...rest]) {
+    const on = state.selected === p.id, hit = !active || p.match;
+    L.circleMarker([p.lat, p.lon], {radius: on ? 11 : 8, color: '#1A1008', weight: 2, fillColor: on ? '#E8A94D' : hit ? '#E06020' : '#c9b79e', fillOpacity: 1})
+      .bindTooltip(p.name).on('click', () => { select(p.id, true); openProfile(p.key); }).addTo(layer);
+  }
+}
+
+// --- compare up to 4 shops side by side
+const CMP_MAX = 4;
+function toggleCompare(key) {
+  const i = state.compare.indexOf(key);
+  if (i >= 0) { state.compare.splice(i, 1); state.cmpPlaces.delete(key); }
+  else if (state.compare.length >= CMP_MAX) { status(`You can compare up to ${CMP_MAX} shops. Remove one first.`); return; }
+  else { const p = findPlace(key); if (!p) return; state.compare.push(key); state.cmpPlaces.set(key, p); }
+  render(); cmpBar();
+}
+function cmpBar() {
+  const n = state.compare.length;
+  $('cmpBar').hidden = n === 0;
+  $('cmpOpen').textContent = n < 2 ? 'Pick 1 more to compare' : `Compare ${n} shops`;
+  $('cmpOpen').disabled = n < 2;
+}
+function drawCompare() {
+  const ps = state.compare.map(k => state.cmpPlaces.get(k)).filter(Boolean);
+  const when = hoursTarget() || new Date();
+  const whenLabel = state.hours.mode === 'at' ? `Open ${DAYS[when.getDay()]} ${state.hours.time}` : 'Open now';
+  const num = v => (v == null || !isFinite(v) ? null : v);
+  // each row: label, value for display, number for picking the best, and whether high or low wins
+  const rows = [
+    ['Distance', p => fmtDist(p.d), p => num(p.d), 'low'],
+    ['Google rating', p => p.rating ? `★ ${p.rating.toFixed(1)} (${(p.count || 0).toLocaleString()})` : '—', p => p.rating, 'high'],
+    ['My rating', p => { const r = state.mine.get(p.key)?.rating; return r ? '★'.repeat(r) + '☆'.repeat(5 - r) : '—'; }, p => state.mine.get(p.key)?.rating, 'high'],
+    ['Price', p => p.priceLevel ? '$'.repeat(p.priceLevel) + (p.priceText ? `<br>${esc(p.priceText)}` : '') : '—', p => p.priceLevel || null, 'low'],
+    ['What I paid', p => { const d = state.mine.get(p.key)?.drinks || []; return d.length ? `<ul>${d.map(x => `<li>${esc(x.name || 'Drink')} <b>${esc(x.price)}</b></li>`).join('')}</ul>` : '—'; }, () => null],
+    [whenLabel, p => { const o = openAt(p, when); return o == null ? 'Unknown' : o ? 'Yes' : 'No'; }, p => { const o = openAt(p, when); return o == null ? null : +o; }, 'high'],
+    ['24/7', p => p.all247 ? 'Yes' : p.all247 === false ? 'No' : 'Unknown', p => p.all247 == null ? null : +p.all247, 'high'],
+    ['Hours', p => p.all247 ? 'Open 24/7' : esc(todayHours(p)) || '—', () => null],
+    ['Specialty', p => p.isSpecialty ? (p.spec?.length ? 'Yes · ' + esc(p.spec.slice(0, 2).join(', ')) : 'Likely') : 'Not known', p => +!!p.isSpecialty, 'high'],
+    ['Cozy', p => p.isCozy ? 'Reviews say ' + esc(p.cozy.slice(0, 2).join(', ')) : '—', p => +!!p.isCozy, 'high'],
+    ['Parking', p => { const k = p.park || parkingInfo(p); return esc(k.label) + (k.details[0] ? `<br><small>${esc(k.details[0])}</small>` : ''); }, p => ({yes: 3, limited: 2, unknown: null, no: 1})[(p.park || parkingInfo(p)).status], 'high'],
+    ['Nearest beach', p => isFinite(p.beach) && p.beach < 1e8 ? fmtDist(p.beach) : '—', p => isFinite(p.beach) && p.beach < 1e8 ? p.beach : null, 'low'],
+    ['My notes', p => esc(state.mine.get(p.key)?.note || '—'), () => null],
+    ['Links', p => {
+      const m = state.mine.get(p.key) || {}, ig = igUrl(m.ig) || p.instagram;
+      const dir = p.maps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}`;
+      return [`<a href="${esc(dir)}" target="_blank" rel="noopener">Directions</a>`, ig ? `<a href="${esc(ig)}" target="_blank" rel="noopener">Instagram</a>` : '', p.website ? `<a href="${esc(p.website)}" target="_blank" rel="noopener">Website</a>` : ''].filter(Boolean).join('<br>');
+    }, () => null]
+  ];
+  const body = rows.map(([label, show, val, dir]) => {
+    const vals = ps.map(val);
+    const known = vals.filter(v => v != null);
+    const best = dir && known.length > 1 && new Set(known).size > 1 ? (dir === 'low' ? Math.min(...known) : Math.max(...known)) : null;
+    return `<tr><th scope="row">${esc(label)}</th>${ps.map((p, i) => `<td class="${best != null && vals[i] === best ? 'best' : ''}">${show(p)}</td>`).join('')}</tr>`;
+  }).join('');
+  $('cmpBody').style.setProperty('--n', ps.length);
+  $('cmpBody').innerHTML = `<table><thead><tr><th></th>${ps.map(p => `<th scope="col">${esc(state.mine.get(p.key)?.name || p.name)}<button type="button" class="x" data-cmprm="${esc(p.key)}">Remove</button></th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+}
+$('cmpOpen').addEventListener('click', () => { drawCompare(); $('cmp').showModal(); });
+$('cmpClear').addEventListener('click', () => { state.compare = []; state.cmpPlaces.clear(); cmpBar(); render(); });
+$('cmpClose').addEventListener('click', () => $('cmp').close());
+$('cmp').addEventListener('click', e => {
+  if (e.target === $('cmp')) return $('cmp').close();
+  const rm = e.target.closest('[data-cmprm]'); if (!rm) return;
+  toggleCompare(rm.dataset.cmprm);
+  if (state.compare.length < 2) $('cmp').close(); else drawCompare();
+});
+
+// --- shop profile
+let profKey = null, profMap = null;
+function weekHours(p) {
+  const today = new Date().getDay();
+  if (p.all247) return '<p>Open 24 hours, every day</p>';
+  if (p.weekText?.length) {
+    // Google lists Monday first
+    return '<dl class="week">' + p.weekText.map((t, i) => { const [d, ...h] = t.split(': '); const cls = (i + 1) % 7 === today ? ' class="today"' : ''; return `<dt${cls}>${esc(d)}</dt><dd${cls}>${esc(h.join(': '))}</dd>`; }).join('') + '</dl>';
+  }
+  const oh = osmHours(p.ohRaw);
+  if (oh) {
+    const rows = [];
+    const t = n => String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+    for (let i = 0; i < 7; i++) {
+      const a = new Date(); a.setHours(0, 0, 0, 0); a.setDate(a.getDate() + i);
+      const b = new Date(a); b.setDate(b.getDate() + 1);
+      let iv = [];
+      try { iv = oh.getOpenIntervals(a, b); } catch {}
+      const txt = iv.length ? iv.map(([x, y]) => t(x) + '–' + (y - b === 0 ? '24:00' : t(y))).join(', ') : 'Closed';
+      rows.push(`<dt${i === 0 ? ' class="today"' : ''}>${i === 0 ? 'Today' : DAYS[a.getDay()]}</dt><dd${i === 0 ? ' class="today"' : ''}>${esc(txt)}</dd>`);
+    }
+    return `<dl class="week">${rows.join('')}</dl><small class="hrs">From OpenStreetMap: ${esc(p.ohRaw)}</small>`;
+  }
+  if (p.ohRaw) return `<p>${esc(p.ohRaw)}</p>`;
+  return '<p class="hrs">No opening hours listed yet. Add them to your notes when you visit.</p>';
+}
+function drawProfile() {
+  const p = state.cmpPlaces.get(profKey) || findPlace(profKey);
+  if (!p) { $('profile').close(); return; }
+  const m = state.mine.get(p.key) || {};
+  const cover = m.cover && m.photos?.length ? m.photos[0] : p.photo;
+  const ig = igUrl(m.ig) || p.instagram;
+  const dir = p.maps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ' ' + (p.address || ''))}`;
+  const igSearch = 'https://www.google.com/search?q=' + encodeURIComponent(p.name + ' ' + (p.address || state.where) + ' instagram');
+  const when = hoursTarget() || new Date(), open = openAt(p, when);
+  const tags = [];
+  if (p.isSpecialty) tags.push(`<span class="tag t">${p.spec?.length ? 'Specialty' : 'Likely specialty'}</span>`);
+  if (p.isCozy) tags.push('<span class="tag g">Cozy</span>');
+  if (p.all247) tags.push('<span class="tag g">Open 24/7</span>');
+  if (isFinite(p.beach) && p.beach < 1500) tags.push(`<span class="tag">Beach ${fmtDist(p.beach)}</span>`);
+  if (p.chain) tags.push('<span class="tag l">Chain</span>');
+  const meta = [];
+  if (p.rating) meta.push(`<span class="star">★ ${p.rating.toFixed(1)}</span><span>${(p.count || 0).toLocaleString()} Google reviews</span>`);
+  if (p.priceLevel) meta.push(`<span>${'$'.repeat(p.priceLevel)}${p.priceText ? ' · ' + esc(p.priceText) : ''}</span>`);
+  if (isFinite(p.d)) meta.push(`<span>${fmtDist(p.d)} away</span>`);
+  if (open != null) meta.push(`<span>${open ? 'Open' : 'Closed'} ${state.hours.mode === 'at' ? DAYS[when.getDay()] + ' ' + state.hours.time : 'now'}</span>`);
+  const inCmp = state.compare.includes(p.key);
+  const photos = [...(m.photos || []), ...(p.photoList || []).slice(cover === p.photo ? 1 : 0)];
+  $('profileBody').innerHTML = `
+    <div class="back"><button type="button" data-close>Back</button><button type="button" data-edit="${esc(p.key)}">${hasMine(m) ? 'Edit my notes' : 'Add notes & photos'}</button></div>
+    <div class="hero">
+      ${cover ? `<img src="${esc(cover)}" alt="">` : ''}
+      <h2>${esc(m.name || p.name)}</h2>
+      ${m.name ? `<div class="meta">Listed as ${esc(p.name)}</div>` : ''}
+      <div class="meta">${meta.join('')}</div>
+      ${p.address ? `<div class="meta">${esc(p.address)}</div>` : ''}
+    </div>
+    <div class="sec">
+      ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
+      <div class="acts">
+        <a href="${esc(dir)}" target="_blank" rel="noopener">Directions</a>
+        <a href="${esc(ig || igSearch)}" target="_blank" rel="noopener">${ig ? 'Instagram' : 'Find on Instagram'}</a>
+        ${p.website ? `<a href="${esc(p.website)}" target="_blank" rel="noopener">Website</a>` : ''}
+        ${p.facebook ? `<a href="${esc(p.facebook)}" target="_blank" rel="noopener">Facebook</a>` : ''}
+        <button type="button" data-cmp="${esc(p.key)}" class="${inCmp ? 'cmp-on' : ''}">${inCmp ? 'Comparing' : 'Compare'}</button>
+      </div>
+    </div>
+    ${m.note || m.rating || m.drinks?.length ? `<div class="sec"><h4>My take${m.rating ? ' · ' + '★'.repeat(m.rating) + '☆'.repeat(5 - m.rating) : ''}</h4>
+      ${m.note ? `<p style="margin:0;white-space:pre-wrap">${esc(m.note)}</p>` : ''}
+      ${m.drinks?.length ? `<div class="mine"><ul>${m.drinks.map(d => `<li><span>${esc(d.name || 'Drink')}</span><b>${esc(d.price)}</b></li>`).join('')}</ul></div>` : ''}
+    </div>` : ''}
+    ${photos.length ? `<div class="sec"><h4>Photos</h4><div class="pgal">${photos.map(src => `<img src="${esc(src)}" alt="" loading="lazy">`).join('')}</div></div>` : ''}
+    <div class="sec"><h4>Opening hours</h4>${weekHours(p)}</div>
+    <div class="sec"><h4>Parking</h4>${(() => { const k = parkingInfo(p); return `<p style="margin:0;font-weight:600">${esc(k.label)}</p>${k.details.map(d => `<small class="hrs">${esc(d)}</small>`).join('')}${k.status === 'unknown' || k.details[0] !== 'From my notes' ? '<small class="hrs">Been there? Set parking in your notes and it will show first.</small>' : ''}`; })()}</div>
+    ${p.summary ? `<div class="sec"><h4>About</h4><p style="margin:0">${esc(p.summary)}</p></div>` : ''}
+    ${p.reviewList?.length ? `<div class="sec"><h4>What people say on Google</h4>${p.reviewList.map(r => `<div class="rev"><small>${r.rating ? '★'.repeat(r.rating) + ' · ' : ''}${esc(r.author)}${r.when ? ' · ' + esc(r.when) : ''}</small><span>${esc(r.text.length > 420 ? r.text.slice(0, 417) + '…' : r.text)}</span></div>`).join('')}</div>` : ''}
+    <div class="sec"><h4>Location</h4><div class="pmap" id="pmap"></div></div>`;
+  if (profMap) { profMap.remove(); profMap = null; }
+  requestAnimationFrame(() => {
+    profMap = L.map('pmap', {zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false}).setView([p.lat, p.lon], 16);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19}).addTo(profMap);
+    L.circleMarker([p.lat, p.lon], {radius: 10, color: '#1A1008', weight: 2, fillColor: '#E06020', fillOpacity: 1}).addTo(profMap);
+  });
+}
+function openProfile(key) {
+  profKey = key;
+  drawProfile();
+  if (!$('profile').open) {
+    $('profile').showModal();
+    // the phone's back button / swipe closes the profile instead of leaving the app
+    try { history.pushState({profile: key}, ''); } catch {}
+  }
+  $('profile').scrollTop = 0;
+}
+function closeProfile(fromHistory) {
+  if (!$('profile').open) return;
+  $('profile').close();
+  if (!fromHistory && history.state?.profile) history.back();
+}
+window.addEventListener('popstate', () => closeProfile(true));
+$('profile').addEventListener('cancel', e => { e.preventDefault(); closeProfile(false); });
+$('profile').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) return closeProfile(false);
+  const ed = e.target.closest('[data-edit]'); if (ed) return openEditor(ed.dataset.edit);
+  const cm = e.target.closest('[data-cmp]'); if (cm) { toggleCompare(cm.dataset.cmp); drawProfile(); }
+});
+
+function select(id, scroll) {
+  state.selected = id;
+  render();
+  const p = state.results.find(x => x.id === id) || savedElsewhere().find(x => x.id === id);
+  if (p) map.panTo([p.lat, p.lon]);
+  if (scroll) document.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+
+function notes() {
+  const n = [];
+  if (!state.key && state.price !== 'any') n.push('Price levels come from Google. Without a key no shop has a price, so they all show under “Also nearby”. <button type="button" data-open>Add a Google key</button>');
+  else if (!state.key && (state.f.cozy || state.menu)) n.push('Cozy and menu matching need review text. Right now these come from free OpenStreetMap data, which has no reviews. <button type="button" data-open>Add a Google key</button>');
+  else if (!state.key && (state.radius === 'cebu' || inCebu(state.center))) n.push('Cebu list: the ' + (cebuData ? cebuData.shops.length : 'mapped') + ' coffee shops mapped on OpenStreetMap. Many shops aren’t mapped there yet. <button type="button" data-open>Add a Google key</button> to see far more, with ratings, photos, prices and reviews.');
+  else if (!state.key) n.push('Using free OpenStreetMap data, so there are no ratings or photos. <button type="button" data-open>Add a Google key</button> to get reviews, photos and cozy and menu matching.');
+  $('notes').innerHTML = n.map(t => `<div class="note">${t}</div>`).join('');
+}
+
+// --- search
+let busy = false;
+async function search() {
+  if (busy) return; busy = true;
+  try {
+    const where = $('where').value.trim();
+    state.menu = $('menu').value.trim(); state.radius = $('radius').value;
+    store.set('menu', state.menu); store.set('radius', state.radius); store.set('filters', state.f);
+    if (where && where !== state.where) {
+      status('Finding ' + where + '…');
+      const g = await geocode(where);
+      state.center = {lat: g.lat, lon: g.lon}; state.where = where;
+      store.set('center', state.center); store.set('where', where);
+    }
+    if (!state.center) { status('Type an area or tap Near me.'); return; }
+    const whole = state.radius === 'cebu';
+    const c = whole && !inCebu(state.center) ? CEBU.center : state.center, radius = whole ? Infinity : +state.radius;
+    if (centerMark) centerMark.remove();
+    if (whole) map.fitBounds([[CEBU.lat[0], CEBU.lon[0]], [CEBU.lat[1], CEBU.lon[1]]]);
+    else {
+      map.setView([c.lat, c.lon], radius > 6000 ? 12 : radius > 2000 ? 13 : 14);
+      centerMark = L.circle([c.lat, c.lon], {radius, color: '#E8A94D', weight: 1.5, fillOpacity: .06}).addTo(map);
+    }
+    notes();
+    status(state.key ? 'Searching Google places and beaches…' : 'Searching cafés and beaches…');
+    let list, beaches, lots = [];
+    const cebu = whole || inCebu(c);
+    if (state.key) {
+      [list, beaches] = await Promise.all([
+        fromGoogle(c, radius, state.f, state.menu),
+        cebu ? loadCebu().then(d => d.beaches).catch(() => []) : getBeaches(c, radius).catch(() => [])
+      ]);
+      if (cebu) lots = await loadCebu().then(d => d.lots).catch(() => []);
+    } else ({list, beaches, lots = []} = cebu ? await fromCebu(c, radius) : await fromOSM(c, radius));
+    state.beaches = beaches; state.lots = lots;
+    state.results = analyse(list, c, beaches, state.f, state.menu);
+    state.selected = null; state.shown = 40;
+    status(`${list.length} coffee spots ${state.key ? 'from Google' : 'from OpenStreetMap'} ${whole ? 'across Cebu' : 'within ' + fmtDist(radius)}${beaches.length ? '' : ' · no beaches mapped nearby'}`);
+    render();
+  } catch (e) {
+    status(e.message || 'Something went wrong. Try again.');
+  } finally { busy = false; }
+}
+
+// --- events
+$('f').addEventListener('submit', e => { e.preventDefault(); search(); });
+// re-check filters on the results we already have, without a new search
+function refilter() {
+  if (!state.center) return;
+  state.results = analyse(state.results, state.center, state.beaches || [], state.f, state.menu);
+  render();
+}
+for (const [id, k] of [['fSpecialty', 'specialty'], ['fCozy', 'cozy'], ['fBeach', 'beach'], ['fPark', 'park'], ['fMine', 'mine']]) {
+  const b = $(id);
+  b.setAttribute('aria-pressed', !!state.f[k]);
+  b.addEventListener('click', () => {
+    state.f[k] = !state.f[k]; b.setAttribute('aria-pressed', state.f[k]); store.set('filters', state.f);
+    // Google searches put the filters in the query, so search again; otherwise just re-check
+    if (state.key && k !== 'mine' && k !== 'park') search(); else refilter();
+  });
+}
+
+// opening hours and price controls
+function syncControls() {
+  $('hoursMode').value = state.hours.mode; $('hoursDay').value = state.hours.day; $('hoursTime').value = state.hours.time;
+  $('hoursDay').hidden = $('hoursTime').hidden = state.hours.mode !== 'at';
+  $('price').value = state.price;
+}
+for (const id of ['hoursMode', 'hoursDay', 'hoursTime', 'price']) {
+  $(id).addEventListener('change', () => {
+    state.hours = {mode: $('hoursMode').value, day: $('hoursDay').value, time: $('hoursTime').value || '07:00'};
+    state.price = $('price').value;
+    store.set('hours', state.hours); store.set('price', state.price); syncControls(); notes(); refilter();
+  });
+}
+
+// editor: my name, rating, notes, drinks and prices, photos, hide
+const ed = $('editor');
+let edKey = null, edDraft = null;
+function findPlace(key) { return state.results.find(p => p.key === key) || savedElsewhere().find(p => p.key === key); }
+function readDrinks() {
+  return [...document.querySelectorAll('#edDrinks .drink')].map(r => ({name: r.querySelector('[data-dn]').value.trim(), price: r.querySelector('[data-dp]').value.trim()}));
+}
+function drawDrinks() {
+  $('edDrinks').innerHTML = edDraft.drinks.map((d, i) => `<div class="drink">
+    <input type="text" data-dn value="${esc(d.name)}" placeholder="Drink, e.g. oat flat white" aria-label="Drink">
+    <input type="text" data-dp value="${esc(d.price)}" placeholder="$5.50" aria-label="Price" inputmode="decimal">
+    <button type="button" data-rmd="${i}" aria-label="Remove drink">×</button></div>`).join('');
+}
+function drawEditor() {
+  $('edStars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" class="${edDraft.rating >= n ? 'on' : ''}" aria-label="${n} stars">★</button>`).join('');
+  $('edPhotos').innerHTML = edDraft.photos.map((src, i) => `<figure><img src="${esc(src)}" alt="My photo ${i + 1}"><button type="button" data-rm="${i}" aria-label="Remove photo">×</button></figure>`).join('')
+    + '<label class="addph">Add photos<input type="file" id="edFile" accept="image/*" multiple></label>';
+}
+function openEditor(key) {
+  const p = findPlace(key); if (!p) return;
+  const m = state.mine.get(key) || {};
+  edKey = key;
+  edDraft = {rating: m.rating || 0, photos: [...(m.photos || [])], drinks: (m.drinks || []).map(d => ({...d}))};
+  if (!edDraft.drinks.length) edDraft.drinks.push({name: '', price: ''});
+  $('edTitle').textContent = p.name;
+  $('edName').value = m.name || p.name;
+  $('edNote').value = m.note || '';
+  $('edIg').value = m.ig || '';
+  $('edPark').value = m.park || '';
+  $('edCover').checked = !!m.cover;
+  $('edHide').checked = !!m.hidden;
+  drawEditor(); drawDrinks();
+  ed.showModal();
+}
+$('edStars').addEventListener('click', e => {
+  const b = e.target.closest('[data-star]'); if (!b) return;
+  const n = +b.dataset.star; edDraft.rating = edDraft.rating === n ? 0 : n; drawEditor();
+});
+$('edPhotos').addEventListener('click', e => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  edDraft.photos.splice(+b.dataset.rm, 1); drawEditor();
+});
+$('edPhotos').addEventListener('change', async e => {
+  if (e.target.id !== 'edFile') return;
+  for (const file of e.target.files) { try { edDraft.photos.push(await shrink(file)); } catch {} }
+  drawEditor();
+});
+$('edDrinks').addEventListener('click', e => {
+  const b = e.target.closest('[data-rmd]'); if (!b) return;
+  edDraft.drinks = readDrinks(); edDraft.drinks.splice(+b.dataset.rmd, 1); drawDrinks();
+});
+$('edAddDrink').addEventListener('click', () => { edDraft.drinks = readDrinks(); edDraft.drinks.push({name: '', price: ''}); drawDrinks(); });
+$('edCancel').addEventListener('click', () => ed.close());
+$('edSave').addEventListener('click', async () => {
+  const p = findPlace(edKey);
+  const name = $('edName').value.trim();
+  const rec = {
+    key: edKey, name: name && name !== p.name ? name : '', ig: igUrl($('edIg').value) ? $('edIg').value.trim() : '', park: $('edPark').value, note: $('edNote').value.trim(), rating: edDraft.rating,
+    drinks: readDrinks().filter(d => d.name || d.price),
+    photos: edDraft.photos, cover: $('edCover').checked, hidden: $('edHide').checked, updated: Date.now(),
+    snap: {name: p.name, lat: p.lat, lon: p.lon, address: p.address || '', website: p.website || '', instagram: p.instagram || '', maps: p.maps || '', ohRaw: p.ohRaw || '', periods: p.periods || null, weekText: p.weekText || null, priceLevel: p.priceLevel || 0, priceText: p.priceText || ''}
+  };
+  try {
+    if (hasMine(rec)) { await mineDB.put(rec); state.mine.set(edKey, rec); }
+    else { await mineDB.del(edKey); state.mine.delete(edKey); }
+    ed.close(); refilter(); if ($('profile').open) drawProfile();
+  } catch (err) { status(err.message || 'Couldn’t save. Your phone may be out of space.'); }
+});
+ed.addEventListener('click', e => { if (e.target === ed) ed.close(); });
+$('near').addEventListener('click', () => {
+  if (!navigator.geolocation) return status('Location isn’t available in this browser.');
+  status('Getting your location…');
+  navigator.geolocation.getCurrentPosition(pos => {
+    state.center = {lat: pos.coords.latitude, lon: pos.coords.longitude};
+    state.where = ''; $('where').value = ''; $('where').placeholder = 'Near you';
+    store.set('center', state.center); store.set('where', '');
+    search();
+  }, () => status('Couldn’t get your location. Location needs https, or type an area instead.'), {enableHighAccuracy: true, timeout: 10000});
+});
+$('results').addEventListener('click', async e => {
+  if (e.target.closest('a')) return;
+  const edit = e.target.closest('[data-edit]'); if (edit) return openEditor(edit.dataset.edit);
+  const un = e.target.closest('[data-unhide]');
+  if (un) { const m = {...state.mine.get(un.dataset.unhide), hidden: false}; if (hasMine(m)) { await mineDB.put(m); state.mine.set(m.key, m); } else { await mineDB.del(m.key); state.mine.delete(m.key); } return refilter(); }
+  const cm = e.target.closest('[data-cmp]');
+  if (cm) { toggleCompare(cm.dataset.cmp); return; }
+  if (e.target.closest('#more')) { state.shown += 40; return render(); }
+  if (e.target.closest('#toggleHidden')) { state.showHidden = !state.showHidden; return render(); }
+  const c = e.target.closest('.card');
+  if (c) { select(c.dataset.id, false); const btn = c.querySelector('[data-cmp]'); if (btn) openProfile(btn.dataset.cmp); }
+});
+const dlg = $('settings');
+const openSettings = () => { $('key').value = state.key; dlg.showModal(); };
+$('openSettings').addEventListener('click', openSettings);
+$('notes').addEventListener('click', e => { if (e.target.closest('[data-open]')) openSettings(); });
+$('saveKey').addEventListener('click', () => { state.key = $('key').value.trim(); store.set('key', state.key); dlg.close(); search(); });
+$('clearKey').addEventListener('click', () => { state.key = ''; store.set('key', ''); dlg.close(); search(); });
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+// --- start: last search, or an example beach town
+$('where').value = state.where; $('menu').value = state.menu; $('radius').value = state.radius;
+syncControls();
+if (!state.center) { $('where').value = 'Cebu City'; status('Finding Cebu City…'); }
+mineDB.open().then(() => mineDB.all()).then(rows => { rows.forEach(r => state.mine.set(r.key, r)); search(); });
+}
+</script>
+</body>
+</html>
